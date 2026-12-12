@@ -1,28 +1,57 @@
-import Mathlib
-
+import Mathlib.AlgebraicGeometry.ProjectiveSpectrum.Proper
+import Mathlib.RingTheory.MvPolynomial.Homogeneous
+import Mathlib.AlgebraicGeometry.Morphisms.FlatMono
+import Mathlib.AlgebraicGeometry.Sites.Fpqc
 /-!
-# Recognizing a projective-line bundle from a candidate system
-Source: https://mathoverflow.net/questions/428534 (user489668)
+# Recovering a base and testing a projective-line bundle
+Source: https://mathoverflow.net/questions/428534
 Credit: @asternberg
 
-Use the map of a generated linear system and take Stein factorization.
-In relative dimension one, with smooth base and source and equidimensional
-fibres, it suffices that a relatively ample line bundle gives Hilbert
-polynomial m+1 on a general geometric fibre. Flatness transmits it.
-The degree sum with generic multiplicities forces a single reduced
-component. The genus of its normalization plus the length of the
-normalization defect is zero. We verify these tests and the evaluation
-determinant that makes the rank-two system separate every pair.
+A projective-line bundle means a Zariski locally trivial bundle.
+Use the absolute projective line over the integers, so U × P¹ is
+the projective line over U. No smoothness or projectivity of the
+given scheme is needed. We give two ways to recover a candidate base
+and a test by relative coordinate maps on a cover.
+
+The fixed scheme of an idempotent is a base candidate with a section.
+More generally the kernel pair of a flat quasi-compact surjection
+recovers the base as its categorical quotient. Any two candidates for
+a given relation are uniquely isomorphic compatibly with the projections.
+For any candidate the criterion tests a family of morphisms to P¹ by
+flatness, quasi-compactness, surjectivity and the monomorphism condition
+on their relative graphs. It does not require an inverse as input.
 -/
 namespace OMA.S_mo_428534
+open AlgebraicGeometry CategoryTheory CategoryTheory.Limits
+noncomputable section
+
+def PLine : Scheme.{0} := by
+  letI : GradedAlgebra (MvPolynomial.homogeneousSubmodule (Fin 2) ℤ) := MvPolynomial.gradedAlgebra
+  exact Proj (MvPolynomial.homogeneousSubmodule (Fin 2) ℤ)
+
+variable {X S R : Scheme.{0}}
+def bundle (q : X ⟶ S) : Prop :=
+  ∃ 𝒰 : S.OpenCover.{0}, ∀ i, ∃ e : pullback q (𝒰.f i) ≅ (𝒰.X i ⨯ PLine),
+    e.hom ≫ prod.fst = pullback.snd q (𝒰.f i)
+def test (q : X ⟶ S) : Prop :=
+  ∃ 𝒰 : S.OpenCover.{0}, ∀ i, ∃ z : pullback q (𝒰.f i) ⟶ PLine,
+    let m := prod.lift (pullback.snd q (𝒰.f i)) z
+    Flat m ∧ QuasiCompact m ∧ Surjective m ∧ Mono m
+
+def baseFor (a b : R ⟶ X) (q : X ⟶ S) : Prop :=
+  a ≫ q = b ≫ q ∧ ∀ (W : Scheme.{0}) (h : X ⟶ W), a ≫ h = b ≫ h →
+    ∃! g : S ⟶ W, q ≫ g = h
+
 theorem main :
-    (∀ (ι : Type) [Fintype ι] (e d : ι → ℕ) (g δ : ℕ) (χ : ℤ),
-      (∀ i, 0 < e i) → (∀ i, 0 < d i) →
-      (∀ m : ℤ, m*(↑(∑ i, e i*d i):ℤ)+χ = m+1) →
-      ((∑ i, e i*d i) = 1 → χ = 1-(g:ℤ)-δ) →
-      g=0 ∧ δ=0 ∧ ∃ i, e i=1 ∧ d i=1 ∧ ∀ j, j=i) ∧
-    ∀ (R : Type) [CommRing R] (a b c d x y z w : R),
-      (a*x+b*y)*(c*z+d*w)-(a*z+b*w)*(c*x+d*y) =
-         (a*d-b*c)*(x*w-z*y) := by
+    (∀ (X S : Scheme.{0}) (q : X ⟶ S), test q ↔ bundle q) ∧
+    (∀ (X : Scheme.{0}) (e : X ⟶ X), e ≫ e = e →
+      ∃ q : X ⟶ equalizer e (𝟙 X),
+        q ≫ equalizer.ι e (𝟙 X) = e ∧ equalizer.ι e (𝟙 X) ≫ q = 𝟙 _ ∧
+        baseFor e (𝟙 X) q ∧ (test q ↔ bundle q)) ∧
+    (∀ (X S : Scheme.{0}) (q : X ⟶ S), Flat q → QuasiCompact q → Surjective q →
+      baseFor (pullback.fst q q) (pullback.snd q q) q) ∧
+    ∀ (X R S T : Scheme.{0}) (a b : R ⟶ X) (q : X ⟶ S) (p : X ⟶ T),
+      baseFor a b q → baseFor a b p → ∃! e : S ≅ T, q ≫ e.hom = p := by
   sorry
+end
 end OMA.S_mo_428534
