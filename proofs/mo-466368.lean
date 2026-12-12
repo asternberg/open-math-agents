@@ -81,7 +81,7 @@ namespace OMA.S_mo_466368
 variable {R K : Type} [CommRing R] [IsDomain R] [Field K] [Finite K] [CharP K 2]
 variable {ρ : R →+* K} {p T a : R} {i t : ℕ}
 
-omit [Finite K] in
+omit [Finite K] [CharP K 2] in
 lemma approxEq (hp : p ≠ 0) (hk : ∀ x, ρ x = 0 ↔ p ∣ x)
     (sc : scale ρ p T t) (hi : i ≤ t) (w z : R × R)
     (h : p^i ∣ normQ T p z - normQ T p w) :
@@ -338,6 +338,7 @@ namespace OMA.S_mo_466368
 variable {R K : Type} [CommRing R] [IsDomain R] [Field K]
 variable {ρ : R →+* K} {p q T : R} {e : ℕ}
 
+omit [IsDomain R] in
 lemma coeff {x : R} (h : Associated x (p^e)) :
     ∃ u : R, IsUnit u ∧ x=p^e*u := by
   obtain ⟨u,hu⟩ := h.symm
@@ -402,6 +403,7 @@ namespace OMA.S_mo_466368
 variable {R K : Type} [CommRing R] [IsDomain R] [Field K] [CharP K 2]
 variable {ρ : R →+* K} {p d : R} {e : ℕ}
 
+omit [IsDomain R] in
 lemma oneMore [Finite K] (hs : Function.Surjective ρ) (hk : ∀ x, ρ x = 0 ↔ p ∣ x)
     (he : Associated (2:R) (p^e)) {j : ℕ} (hj : j < e)
     {u : R} (h : p^(2*j) ∣ d-u^2) :
@@ -608,15 +610,17 @@ namespace OMA.S_mo_466368
 variable {R K : Type} [CommRing R] [IsDomain R] [Field K]
 variable {ρ : R →+* K} {p q a g u T P D B : R} {i j e : ℕ}
 
+omit [IsDomain R] in
 lemma rawId (hd : D*B=g^2*(u^2-(p^j)^2*P)) (hT : p^j*T=2*u) (w : R × R) :
     B*(g*(p^j*w.1+u*w.2))^2 - D*(B*w.2)^2 =
       B*(g*p^j)^2 * normQ T P w := by
   unfold normQ
   linear_combination -B*w.2^2*hd - B*g^2*p^j*w.1*w.2*hT
 
+omit [IsDomain R] in
 lemma adjustCoord {m : R} (hm : m ≠ 0) (x : R) : ∃ y : R, y ≠ 0 ∧ m ∣ y^2-x^2 := by
   by_cases h : x=0
-  · exact ⟨m,hm,by simpa [h] using (dvd_pow (dvd_refl m) (by decide : 2≠0))⟩
+  · exact ⟨m,hm,by simp [h]⟩
   exact ⟨x,h,by simp⟩
 
 lemma downToRaw (hp : p ≠ 0) (hg : g ≠ 0) (hB : B ≠ 0) (hq : Associated p q)
@@ -704,8 +708,19 @@ theorem OMA.solution : type_of% @OMA.S_mo_466368.main := by
       intro h
       obtain ⟨z,hz⟩ := returnToBasis hp hk hb aq dy hd hT h
       exact fail z hz
+    have witness := downToRaw hp.ne_zero hg hb aq hd hT hw
+    have optimum (b : Bool) : IsGreatest {i | original D B a p i b} t := by
+      constructor
+      · obtain ⟨x,y,s,hs,hxy,divi⟩ := witness
+        exact ⟨x,y,s,hs,fun _ => hxy rfl,divi⟩
+      · intro i hi
+        obtain ⟨x,y,s,hs,_,h⟩ := hi
+        by_contra! hlt
+        exact bad ⟨x,y,s,hs,by simp,
+          dvd_trans (mul_dvd_mul_right (mul_dvd_mul_right
+            (pow_dvd_pow p (show t+1 ≤ i from hlt)) B) (s^2)) h⟩
     refine ⟨ok P aq,⟨?_,?_⟩, Or.inr ⟨t,ht,hbnd,⟨w,hw⟩,
-      downToRaw hp.ne_zero hg hb aq hd hT hw,bad,not_exists.mpr fail⟩⟩
+      optimum true,optimum false,bad,not_exists.mpr fail⟩⟩
     · rintro ⟨z,hz⟩
       exact (fail z (dvd_trans (pow_dvd_pow P (show t+1 ≤ 2*e+1 by omega)) hz)).elim
     · rintro ⟨x,y,s,hn,eq⟩

@@ -69,7 +69,9 @@ def outcome (D B a p q T P : R) (e : ℕ) : Prop :=
   ((∃ w, good q T P a (2*e+1) w) ↔ isNorm D B a) ∧
   ((∃ w, good q T P a (2*e+1) w) ∨
     ∃ t : ℕ, 0 < t ∧ t ≤ 2*e ∧ (∃ w, good q T P a t w) ∧
-      original D B a p t true ∧ ¬ original D B a p (t+1) false ∧
+      IsGreatest {i | original D B a p i true} t ∧
+      IsGreatest {i | original D B a p i false} t ∧
+      ¬ original D B a p (t+1) false ∧
       ¬ ∃ w, good q T P a (t+1) w)
 
 /-- Each digit is computed by a residue equation. For ramification a
