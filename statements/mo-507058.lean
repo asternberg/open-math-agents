@@ -1,58 +1,88 @@
-import Mathlib
+import Mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point
+import Mathlib.FieldTheory.Galois.GaloisClosure
+import Mathlib.FieldTheory.Galois.Infinite
+import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
+import Mathlib.FieldTheory.Perfect
+import Mathlib.FieldTheory.PrimitiveElement
+import Mathlib.NumberTheory.RamificationInertia.Galois
+import Mathlib.RingTheory.Frobenius
+import Mathlib.RingTheory.Ideal.Quotient.HasFiniteQuotients
+import Mathlib.RingTheory.DiscreteValuationRing.Basic
 
 /-!
-# Frobenius on supersingular p-torsion over a ramified local field
+# Frobenius on the full p-torsion by one residue test per root
 
-Source: https://mathoverflow.net/questions/507058 (CO2)
+Question by CO2, https://mathoverflow.net/questions/507058
 Credit: @asternberg
 
-Use arithmetic Frobenius (residue power q=p^f), choosing a lift fixing
-the prime-to-p uniformizer radicals. Its invariant meaning is a coset
-modulo inertia. In the formal parameter scaled at a Newton slope it
-acts on leading residues by x ↦ x^q. No restriction on absolute
-ramification is needed.
+Use a Dedekind domain R in its fraction field K of characteristic zero
+and a maximal ideal P with finite residue field. This includes the ring
+of integers of any p-adic local field with arbitrary ramification.
+The computation works for every elliptic curve, including those with
+good supersingular reduction and with coincident inertia characters.
 
-One slope gives a plane of roots x^(p²)=A x+B x^p, including the
-collinear case. The recurrence computes Frobenius on a basis without
-factoring the full division field, and detects scalar Frobenius.
-
-Two slopes give two lines, each cut out by x^p=c x (on the outer
-edge first take p-th roots). The q-power ratios give the diagonal.
-In the filtration basis T is upper triangular. Nontrivial wild image
-fills the entire upper-right entry by left multiplication. Otherwise
-tame inertia is diagonalizable and Frobenius commutes with it. The
-p(p−1) and p−1 powers are the tests over the corresponding unramified
-extensions after adjoining a (p−1)-st root of a uniformizer. The former
-detects wild inertia by failure of full rationality, the latter resolves
-the possible Jordan ambiguity. See the PR for the local-field translation.
+Take the finite Galois field L containing the geometric p-torsion.
+Represent its elements by polynomials in a single generator z.
+For a prime Q above P, choose t reducing to a generator of the nonzero
+residue classes at Q and to zero at the other conjugates. The retained
+roots y of the minimum polynomial of z are selected by a single
+congruence on the polynomial representing t. Substituting y in the
+polynomials representing the point coordinates gives the entire
+arithmetic Frobenius coset. No particular lift is canonical.
 -/
 
 namespace OMA.S_mo_507058
+noncomputable section
+open scoped Classical IntermediateField
+open WeierstrassCurve Polynomial
 
-def coeffs {K : Type} [Field K] (p : ℕ) (A B : K) : ℕ → K × K
-  | 0 => (1,0)
-  | n+1 =>
-    let z := coeffs p A B n
-    (A*z.2^p, z.1^p + B*z.2^p)
+variable {K : Type} [Field K] {R : Subring K} (W : Affine K) (p : ℕ)
+abbrev tors (L : Type) [Field L] [Algebra K L] :=
+  {P : (W.baseChange L).Point // p • P = 0}
 
-def T {K : Type} [Field K] (a b d : K) : Matrix (Fin 2) (Fin 2) K :=
-  !![a,b;0,d]
+def covers (L : IntermediateField K (AlgebraicClosure K)) : Prop :=
+  ∀ P : tors W p (AlgebraicClosure K), ∃ T : tors W p L,
+    Affine.Point.map (W':=W) L.val T.val = P.val
 
-theorem main : ∀ (p : ℕ) [Fact p.Prime],
-    (∀ (K : Type) [Field K] [CharP K p] (A B : K) (f : ℕ),
-      let z := coeffs p A B f
-      let plane := fun x : K => (x^p)^p = A*x + B*x^p
-      (∀ x, plane x → x^(p^f) = z.1*x + z.2*x^p) ∧
-      (∀ x y, plane x → plane y → x*y^p ≠ y*x^p →
-        ((∃ lam : K, x^(p^f) = lam*x ∧ y^(p^f) = lam*y) ↔ z.2 = 0)) ∧
-      (∀ c x : K, c^(p^f) = c → x^p = c*x → (x^(p^f)/x)^p = x^(p^f)/x)) ∧
-    ∀ a b d : ZMod p, a ≠ 0 → d ≠ 0 →
-      (T a b d)^(p*(p-1)) = 1 ∧
-      ((T a b d)^(p-1) = 1 ↔ a ≠ d ∨ b = 0) ∧
-      (∀ c, ∃ u, T 1 u 1 * T a b d = T a c d) ∧
-      (a ≠ d → ∃ u, T a b d * T 1 u 1 = T 1 u 1 * T a 0 d) ∧
-      (∀ r s, r ≠ s → T r 0 s * T a b d = T a b d * T r 0 s → b = 0) ∧
-      (a = d → b ≠ 0 → T a b d * T b 0 1 = T b 0 1 * T a 1 a) := by
+variable {L : Type} [Field L] [Algebra K L]
+abbrev ints (R : Subring K) (L : Type) [Field L] [Algebra K L] := integralClosure R L
+
+/-- The complete arithmetic Frobenius condition, including stabilization of Q. -/
+def frob (P : Ideal R) (Q : Ideal (ints R L)) (σ : L ≃ₐ[K] L) : Prop :=
+  ∀ x : ints R L, ∃ v ∈ Q, σ x.val - x.val ^ (Nat.card (R ⧸ P)) = v.val
+
+def inertia (Q : Ideal (ints R L)) (σ : L ≃ₐ[K] L) : Prop :=
+  ∀ x : ints R L, ∃ v ∈ Q, σ x.val - x.val = v.val
+
+/-- Only the residue of one value is tested, regardless of ramification. -/
+def keep (P : Ideal R) (Q : Ideal (ints R L)) (z : L) (f : L → K[X]) (t : ints R L) (y : L) :
+    Prop :=
+  aeval y (minpoly K z) = 0 ∧
+    ∃ v ∈ Q, aeval y (f t.val) - t.val ^ (Nat.card (R ⧸ P)) = v.val
+
+def computes (f : L → K[X]) (y : L) (σ : L ≃ₐ[K] L) : Prop :=
+  ∀ x v : L, ∀ h : (W.baseChange L).Nonsingular x v,
+    p • Affine.Point.some x v h = 0 →
+    ∃ h', Affine.Point.map (W':=W) σ.toAlgHom (.some x v h) =
+      .some (aeval y (f x)) (aeval y (f v)) h'
+
+def recipe (P : Ideal R) (Q : Ideal (ints R L)) : Prop :=
+  ∃ (z : L) (f : L → K[X]) (t : ints R L),
+    K⟮z⟯ = ⊤ ∧ (∀ x : L, aeval z (f x) = x) ∧ t ∉ Q ∧
+    (∀ x : ints R L, x ∈ Q ∨ ∃ n : ℕ, x - t^n ∈ Q) ∧
+    (∃ τ : L ≃ₐ[K] L, frob P Q τ ∧ ∀ σ, frob P Q σ ↔ inertia Q (σ * τ⁻¹)) ∧
+    {y | keep P Q z f t y}.Finite ∧
+    (∀ y, keep P Q z f t y ↔ ∃ σ, frob P Q σ ∧ σ z = y) ∧
+    (∀ σ, frob P Q σ → computes W p f (σ z) σ)
+
+theorem main : ∀ (K : Type) [Field K] [CharZero K] (R : Subring K)
+    [IsDedekindDomain R] [IsFractionRing R K] (P : Ideal R) [P.IsMaximal]
+    [Finite (R ⧸ P)] (W : Affine K) [W.IsElliptic] (p : ℕ), p.Prime →
+    Finite (tors W p (AlgebraicClosure K)) ∧
+    ∃ L : IntermediateField K (AlgebraicClosure K), FiniteDimensional K L ∧
+      IsGalois K L ∧ covers W p L ∧
+      (∃ Q : Ideal (ints R L), Q.IsMaximal ∧ Q.under R = P) ∧
+      ∀ Q : Ideal (ints R L), Q.IsMaximal → Q.under R = P → recipe W p P Q := by
   sorry
-
+end
 end OMA.S_mo_507058
