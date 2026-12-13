@@ -1,5 +1,4 @@
 import OMAStatements.S_mo_308250
-import Mathlib
 
 /-!
 # Recovering a function from its two unlabelled axis lines
@@ -201,10 +200,88 @@ lemma isPrime (n : ℕ) : n.divisors.card = 2 ↔ n.Prime := by
 
 end OMA.S_mo_308250
 
+namespace OMA.S_mo_308250
+noncomputable section
+open Set
+open scoped Classical
+
+lemma endOf (a b c : Point) (h : segment ℝ a b = segment ℝ a c) : b=c := by
+  exact (wbtw_swap_right_iff ℝ a).mp ⟨mem_segment_iff_wbtw.mp (h ▸ right_mem_segment ℝ a b),
+    mem_segment_iff_wbtw.mp (h.symm ▸ right_mem_segment ℝ a c)⟩
+
+lemma recover (x y z w : ℝ) : strokes x y z = strokes x y w ↔ z=w := by
+  refine ⟨fun h => ?_,by rintro rfl; rfl⟩
+  have hx : segment ℝ (x,y) (z,0) ∈ strokes x y w := h ▸ Set.mem_insert _ _
+  rcases Set.mem_insert_iff.mp hx with h|h
+  · exact congrArg Prod.fst (endOf _ _ _ h)
+  · have e : ((z,0):Point) = (0,w) := endOf _ _ _ (Set.mem_singleton_iff.mp h)
+    exact (congrArg Prod.fst e).trans (congrArg Prod.snd e)
+
+lemma transposeSeg {p x y : Point} (hp : p ∈ segment ℝ x y) :
+    p.swap ∈ segment ℝ x.swap y.swap := by
+  obtain ⟨a,b,l,r,h,rfl⟩ := hp
+  exact ⟨a,b,l,r,h,rfl⟩
+
+lemma reflection (A : Set ℝ) (f : ℝ → ℝ → ℝ)
+    (h : ∀ x ∈ A, ∀ y ∈ A, f x y = f y x) (p : Point) :
+    p ∈ drawing A f ↔ p.swap ∈ drawing A f := by
+  have go (z : Point) (hz : z ∈ drawing A f) : z.swap ∈ drawing A f := by
+    obtain ⟨x,hx,y,hy,e⟩ := hz
+    refine ⟨y,hy,x,hx,?_⟩
+    rw [h y hy x hx]
+    exact e.elim (fun t => Or.inr (transposeSeg t)) (fun t => Or.inl (transposeSeg t))
+  exact ⟨go p,go p.swap⟩
+
+def base (x y : ℝ) : ℝ :=
+  if (x=2 ∧ y=6) ∨ (y=2 ∧ x=6) ∨ (x=4 ∧ y=4) then 2 else 1
+def changeAt (x y : ℝ) : ℝ := if x=2 ∧ y=3 then 2 else base x y
+
+lemma both (A : Set ℝ) (dom : ({2,3,4,5,6}:Set ℝ) ⊆ A)
+    (f : ℝ → ℝ → ℝ) (h : f=base ∨ f=changeAt) (z : ℝ) (hz : z=1 ∨ z=2)
+    (p : Point) (hp : p ∈ segment ℝ (2,3) (z,0) ∨ p ∈ segment ℝ (2,3) (0,z)) :
+    p ∈ drawing A f := by
+  rcases hp with u|u
+  · have m : 4-z ∈ A := by apply dom;rcases hz with rfl|rfl <;> norm_num
+    have e : f (4-z) 6 = z := by
+      rcases h with rfl|rfl <;> rcases hz with rfl|rfl <;> norm_num [base,changeAt]
+    refine ⟨4-z,m,6,dom (by simp),Or.inl ?_⟩
+    rw [e]
+    apply (convex_segment (4-z,6) (z,0)).segment_subset _ (right_mem_segment _ _ _) u
+    exact ⟨1/2,1/2,by norm_num,by norm_num,by norm_num,by ext <;> simp <;> ring⟩
+  · have m : 6-z ∈ A := by apply dom;rcases hz with rfl|rfl <;> norm_num
+    have e : f 4 (6-z) = z := by
+      rcases h with rfl|rfl <;> rcases hz with rfl|rfl <;> norm_num [base,changeAt]
+    refine ⟨4,dom (by simp),6-z,m,Or.inr ?_⟩
+    rw [e]
+    apply (convex_segment (4,6-z) (0,z)).segment_subset _ (right_mem_segment _ _ _) u
+    exact ⟨1/2,1/2,by norm_num,by norm_num,by norm_num,by ext <;> simp <;> ring⟩
+
+lemma ambiguity :
+    ∃ f g : ℝ → ℝ → ℝ, (∀ x y, f x y = f y x) ∧ g 2 3 ≠ g 3 2 ∧
+      (∀ x y, (f x y=1 ∨ f x y=2) ∧ (g x y=1 ∨ g x y=2)) ∧
+      ∀ A : Set ℝ, ({2,3,4,5,6} : Set ℝ) ⊆ A → drawing A f = drawing A g := by
+  refine ⟨base,changeAt,?_,by norm_num [changeAt,base],?_,?_⟩
+  · intro x y;unfold base;congr 1;apply propext;tauto
+  · intro x y;unfold changeAt base; split_ifs <;> simp
+  · intro A dom
+    apply Set.Subset.antisymm
+    · rintro p ⟨x,hx,y,hy,e⟩
+      by_cases b : x=2 ∧ y=3
+      · obtain ⟨rfl,rfl⟩ := b
+        exact both A dom _ (Or.inr rfl) _ (Or.inl (by norm_num [base] : base 2 3=1)) p e
+      exact ⟨x,hx,y,hy,by simpa [changeAt,b] using e⟩
+    · rintro p ⟨x,hx,y,hy,e⟩
+      by_cases b : x=2 ∧ y=3
+      · obtain ⟨rfl,rfl⟩ := b
+        exact both A dom _ (Or.inl rfl) _ (Or.inr (by norm_num [changeAt] : changeAt 2 3=2)) p e
+      exact ⟨x,hx,y,hy,by simpa [changeAt,b] using e⟩
+end
+end OMA.S_mo_308250
+
 open OMA.S_mo_308250
 
 theorem OMA.solution : type_of% @OMA.S_mo_308250.main := by
-  refine ⟨detect, ?_, fun A f => ⟨symmetry A f,pencilLaw A f⟩, ?_, ?_⟩
+  refine ⟨recover,reflection,ambiguity,detect, ?_, fun A f => ⟨symmetry A f,pencilLaw A f⟩, ?_, ?_⟩
   · intro x y z w hz
     simp only [toX, Set.mem_ofPred_eq, mul_zero, zero_add, eq_div_iff (sub_ne_zero.mpr hz)]
     constructor <;> intro h <;> linarith
