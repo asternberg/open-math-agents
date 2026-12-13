@@ -1,52 +1,69 @@
-import Mathlib
+import Mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point
+import Mathlib.AlgebraicGeometry.EllipticCurve.VariableChange
+import Mathlib.AlgebraicGeometry.EllipticCurve.Reduction
+import Mathlib.AlgebraicGeometry.EllipticCurve.IsomOfJ
+import Mathlib.FieldTheory.Galois.Infinite
+import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
+import Mathlib.NumberTheory.NumberField.Basic
+import Mathlib.NumberTheory.Real.Irrational
+import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
+import Mathlib.Algebra.Polynomial.Roots
+import Mathlib.Tactic.LinearCombination
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Ring
 
 /-!
-# A fixed bad-prime set and unboundedly many isogeny classes in degree two
+# No uniform bound even in degree two for products of two elliptic curves
 
-Source: https://mathoverflow.net/questions/317274 (Stanley Yao Xiao)
+Stanley Yao Xiao, https://mathoverflow.net/questions/317274
 Credit: @asternberg
 
-Use S = {2} and the real quadratic field ℚ(√D). In every dimension g≥2
-take powers E_a^g of y² = x³ − a² x. We exhibit the following certificate
-for arbitrarily many pairwise nonisogenous examples.
+Use d = g = 2 and the fixed set of rational primes {2}. The abelian
+surfaces are self-products of smooth Weierstrass cubics with their
+points at infinity. We describe the surfaces in these product coordinates.
+Each factor has an integral model with nonsingular special fibre at
+each prime in question, using an actual change of variables over the
+specified field. This gives the product model at each such prime.
+We include all primes after a finite extension.
 
-* The model for a and a second integral model for b are related by
-  (x,y) ↦ (u²x,u³y) over ℚ(√D), since u²a=b. Coprime parameters leave
-  a nonsingular integral model at every prime away from 2. The c₄ identity
-  gives constant integral j=1728, hence potentially good reduction everywhere.
-* In invariant-differential coordinates the real period lattice is
-  (P/√a)ℤ^g where P is the common period of E₁. A K-isogeny would induce
-  a nonsingular K-matrix carrying the first period lattice into the second.
-  We prove that even a nonzero such matrix is impossible.
-
-This uses the real identity component only. The certificate works without
-a classification of isogenies or an assumption of trivial endomorphisms.
+For nonisogeny we exclude even arbitrary additive maps of the geometric
+point groups with finite kernel commuting with the full action over K.
+Every K-isogeny has those properties. No test involving periods, a
+classification of endomorphisms, or a converse isogeny theorem is needed.
 -/
 
 namespace OMA.S_mo_317274
+noncomputable section
+open WeierstrassCurve NumberField
+open scoped Classical IntermediateField
 
-open Real
-
-def quad (D : ℕ) (x : ℝ) : Prop := ∃ u v : ℚ, x = u + v * √D
+abbrev F := AlgebraicClosure ℚ
 
 def twist (a : ℕ) : WeierstrassCurve ℤ := ⟨0,0,0,-(a:ℤ)^2,0⟩
 
-def model (a : ℕ) : Prop :=
-  (twist a).Δ = 64*(a:ℤ)^6 ∧ (twist a).Δ ≠ 0 ∧
-  (twist a).c₄^3 = 1728*(twist a).Δ
+/-- An integral equation over K with nonsingular reduction at P. -/
+def good (a : ℕ) (K : IntermediateField ℚ F) (P : Ideal (𝓞 K)) : Prop :=
+  ∃ V : WeierstrassCurve (𝓞 K), ∃ C : VariableChange K,
+    C • (twist a).baseChange K = V.baseChange K ∧ V.Δ ∉ P
 
-def preserves {g : ℕ} (P : ℝ) (a b : ℕ) (M : Matrix (Fin g) (Fin g) ℝ) : Prop :=
-  ∀ x : Fin g → ℤ, ∃ y : Fin g → ℤ,
-    M.mulVec (fun i => P / √a * x i) = fun i => P / √b * y i
+abbrev E (a : ℕ) := ((twist a).baseChange F).toAffine.Point
+abbrev Surface (a : ℕ) := E a × E a
 
-theorem main : ∀ N : ℕ, ∃ (D : ℕ) (s : Finset ℕ), 0 < D ∧ Irrational (√D) ∧
-    N ≤ s.card ∧
-    (∀ a ∈ s, 0 < a ∧ model a ∧
-       ∃ b : ℕ, 0 < b ∧ a*b = D ∧ a.Coprime b ∧ model b ∧
-         ∃ u : ℝ, quad D u ∧ u ≠ 0 ∧ u^2 * a = b) ∧
+def action (a : ℕ) (σ : F ≃ₐ[ℚ] F) : Surface a →+ Surface a :=
+  let g := Affine.Point.map (W' := (twist a).toAffine) σ.toAlgHom
+  g.prodMap g
+
+theorem main : ∀ N : ℕ, ∃ (K : IntermediateField ℚ F) (s : Finset ℕ),
+    NumberField K ∧ Module.finrank ℚ K = 2 ∧ N ≤ s.card ∧
+    (∀ a ∈ s, ((twist a).baseChange K).IsElliptic ∧
+      (∀ P : Ideal (𝓞 K), P.IsPrime → (2 : 𝓞 K) ∉ P → good a K P) ∧
+      ∃ L : IntermediateField ℚ F, K ≤ L ∧ NumberField L ∧
+        ∀ P : Ideal (𝓞 L), P.IsPrime → good a L P) ∧
     ∀ a ∈ s, ∀ b ∈ s, a ≠ b →
-      ∀ g : ℕ, ∀ P : ℝ, 0 < P → ∀ M : Matrix (Fin g) (Fin g) ℝ,
-        (∀ i j, quad D (M i j)) → preserves P a b M → M = 0 := by
+      ¬ ∃ f : Surface a →+ Surface b, {x | f x = 0}.Finite ∧
+        ∀ σ ∈ K.fixingSubgroup, ∀ x, f (action a σ x) = action b σ (f x) := by
   sorry
-
+end
 end OMA.S_mo_317274
