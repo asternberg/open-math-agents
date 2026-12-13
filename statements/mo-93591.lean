@@ -1,62 +1,87 @@
-import Mathlib
+import Mathlib.Algebra.Algebra.Rat
+import Mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point
+import Mathlib.AlgebraicGeometry.EllipticCurve.DivisionPolynomial.Degree
+import Mathlib.RingTheory.Localization.BaseChange
+import Mathlib.RingTheory.IntegralClosure.IntegrallyClosed
+import Mathlib.RingTheory.IntegralClosure.IsIntegral.Basic
+import Mathlib.LinearAlgebra.Matrix.ToLin
+import Mathlib.LinearAlgebra.Matrix.Notation
+import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
+import Mathlib.FieldTheory.IsAlgClosed.Basic
+import Mathlib.Data.Real.Basic
+import Mathlib.Tactic.Abel
+import Mathlib.Tactic.LinearCombination
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
 
 /-!
-# A prescribed transpose involution on a false elliptic curve
+# A fixed transpose involution can obstruct principal polarization
 
-Source: https://mathoverflow.net/questions/93591 (Nicolás)
+Nicolás, https://mathoverflow.net/questions/93591
 Credit: @asternberg
 
-We keep the involution fixed, as in both questions. A counterexample
-certificate works simultaneously in characteristic zero and in every
-positive characteristic. Take a prime p = 4m + 3 different from the
-characteristic (3 or 7 suffices). On E², E with Gaussian multiplication,
-the two matrices I,J below realize (-1,p). The extra integral matrix W
-represents (1+I)(1+J)/2, completing the order of reduced discriminant 2p.
-The involution I* = -I, J* = J is transpose in a real splitting and is
-realized by the positive Hermitian matrix H. The formulas work universally
-in a ring containing a square root z of -1. Conjugation substitutes -z.
+Take the split indefinite quaternion algebra M₂(ℚ) and its maximal
+order M₂(ℤ), acting by the usual integer matrices on the square of a
+smooth Weierstrass cubic. Transport transpose through conjugation by
+diag(1,2) in the real splitting. This involution is fixed in advance.
 
-A principal polarization would give a perfect alternating Weil pairing
-on the four-dimensional geometric p-torsion, making I skew-adjoint and
-J self-adjoint. Here J is nonzero (its square on E² is multiplication
-by p and its displayed matrix has a unit entry). The second assertion
-excludes this even for arbitrary actions with the indicated relations.
-Thus the certificate uses an obstruction to *any* compatible principal
-polarization, including ones outside the displayed matrix algebra.
+We rule out a stronger possibility on geometric points. A principal
+polarization gives an isomorphism λ to the dual surface. For every
+integral endomorphism X, its Rosati adjoint is the integral endomorphism
+λ⁻¹ Xᵛ λ. We allow any additive equivalence λ to any abelian group and
+any family of additive maps in the dual slots. Even these cannot obey
+the specified adjoint identities after tensoring with ℚ.
+
+This addresses the question as stated. A prescribed order-stable
+involution or a division quaternion algebra would impose extra hypotheses.
 -/
 
 namespace OMA.S_mo_93591
+noncomputable section
+open Matrix WeierstrassCurve
+open scoped Classical TensorProduct
 
-open Matrix
+abbrev M (R : Type) := Matrix (Fin 2) (Fin 2) R
 
-abbrev Mat (R : Type) := Matrix (Fin 2) (Fin 2) R
+def inc : M ℤ →ₐ[ℤ] M ℚ :=
+  { (algebraMap ℤ ℚ).mapMatrix with commutes' := fun z => by simp }
 
-def I {R : Type} [CommRing R] (z : R) : Mat R := !![z, 1+z; 0, -z]
-def J {R : Type} [CommRing R] (m z : R) : Mat R :=
-  !![-1, (2*m+1)*(1-z); 1+z, 1]
-def W {R : Type} [CommRing R] (m z : R) : Mat R :=
-  !![z, 2*m+2+z; 1, 1-z]
-def H {R : Type} [CommRing R] (m z : R) : Mat R :=
-  !![2, 1-z; 1+z, 4*m+4]
+def realMap : M ℚ →+* M ℝ := (algebraMap ℚ ℝ).mapMatrix
 
-abbrev Torsion (p : ℕ) := Fin 4 → ZMod p
+def split (A : M ℝ) : M ℝ :=
+  !![A 0 0, A 0 1 / 2; 2 * A 1 0, A 1 1]
+
+def adj (A : M ℚ) : M ℚ :=
+  !![A 0 0, 4 * A 1 0; A 0 1 / 4, A 1 1]
+
+def curve (K : Type) [Field K] : Affine K := ⟨1,-1/4,0,1,0⟩
+
+abbrev pts (K : Type) [Field K] := Fin 2 → (curve K).Point
+
+def rational {G : Type} [AddCommGroup G] :
+    AddMonoid.End G →ₗ[ℤ] ℚ ⊗[ℤ] AddMonoid.End G :=
+  TensorProduct.mk ℤ ℚ (AddMonoid.End G) 1
+
+def compatible {G D : Type} [AddCommGroup G] [AddCommGroup D]
+    (i : M ℤ →+* AddMonoid.End G) (e : G ≃+ D) (dual : M ℤ → AddMonoid.End D) : Prop :=
+  ∀ X Y : M ℤ, ∀ n : ℕ, 0 < n → n • adj (inc X) = inc Y →
+    n • rational (e.symm.toAddMonoidHom.comp ((dual X).comp e.toAddMonoidHom)) =
+      rational (i Y)
 
 theorem main :
-    (∀ (R : Type) [CommRing R] (m z : R), z^2 = -1 →
-      I z * I z = -1 ∧ J m z * J m z = (4*m+3) • (1 : Mat R) ∧
-      J m z * I z = -(I z * J m z) ∧
-      (1 + I z) * (1 + J m z) = W m z + W m z ∧
-      (I (-z))ᵀ * H m z = -(H m z * I z) ∧
-      (J m (-z))ᵀ * H m z = H m z * J m z ∧
-      (H m z).det = 2*(4*m+3)) ∧
-    ∀ (p : ℕ) [Fact p.Prime], p % 4 = 3 →
-      ∀ (i j : Module.End (ZMod p) (Torsion p)), j ≠ 0 →
-      (∀ x, i (i x) = -x) → (∀ x, j (j x) = 0) →
-      (∀ x, j (i x) = -i (j x)) →
-      ¬ ∃ B : LinearMap.BilinForm (ZMod p) (Torsion p),
-        B.IsAlt ∧ B.Nondegenerate ∧
-        (∀ x y, B (i x) y = - B x (i y)) ∧
-        (∀ x y, B (j x) y = B x (j y)) := by
+    Function.Injective inc ∧ Module.Finite ℤ inc.range ∧
+    Submodule.span ℚ (inc.range : Set (M ℚ)) = ⊤ ∧
+    (∀ O : Subalgebra ℤ (M ℚ), Module.Finite ℤ O → inc.range ≤ O → O = inc.range) ∧
+    (∃ s : M ℝ ≃ₐ[ℝ] M ℝ, (∀ A, s A = split A) ∧
+      ∀ A, s (realMap (adj A)) = (s (realMap A))ᵀ) ∧
+    Function.Involutive adj ∧ (∀ X Y, adj (X*Y) = adj Y * adj X) ∧
+    ∀ (K : Type) [Field K] [IsAlgClosed K], (curve K).IsElliptic ∧
+      ∃ i : M ℤ →+* AddMonoid.End (pts K),
+        (∀ X v j, i X v j = ∑ k, X j k • v k) ∧ Function.Injective i ∧
+        ∀ (D : Type) [AddCommGroup D] (e : pts K ≃+ D) (dual : M ℤ → AddMonoid.End D),
+          ¬ compatible i e dual := by
   sorry
-
+end
 end OMA.S_mo_93591
