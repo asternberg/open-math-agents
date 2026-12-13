@@ -1,5 +1,4 @@
 import OMAStatements.S_mo_478233
-import Mathlib
 
 /-!
 # A straight path for the centre gives a road for the rim
@@ -256,8 +255,7 @@ lemma primitiveOf (f : ℝ → ℝ) (h : Continuous f) :
 
 lemma clock (u : ℝ → ℝ) (hc : Continuous u) (hu : ∀ x ≥ 0, 0 < u x)
     (C : ℝ) (hC : 0 < C) (big : ∀ x ≥ 0, u x ≤ C * (1 + x)) :
-    ∃ T : ℝ → ℝ, T 0 = 0 ∧ StrictMonoOn T (Ici 0) ∧
-      (∀ t ≥ 0, HasDerivAt T (1 / √(u t)) t) ∧ ∀ B : ℝ, ∃ t ≥ 0, B < T t := by
+    ∃ T : ℝ ≃o ℝ, clockLaw u T := by
   let f (x : ℝ) := 1 / √(u (max x 0))
   have hf : Continuous f :=
     continuous_const.div (hc.comp (continuous_id.max continuous_const)).sqrt
@@ -268,10 +266,7 @@ lemma clock (u : ℝ → ℝ) (hc : Continuous u) (hu : ∀ x ≥ 0, 0 < u x)
     intro x
     rw [(hd x).deriv]
     exact one_div_pos.mpr (Real.sqrt_pos.mpr (hu _ (le_max_right x 0)))
-  refine ⟨T, h0, hm.strictMonoOn _, ?_, ?_⟩
-  · intro t ht
-    simpa [f, max_eq_left ht] using hd t
-  · intro B
+  have far (B : ℝ) : ∃ t ≥ 0, B < T t := by
     let t := 2 * C * B^2 + 2
     have ht : 1 < t := by unfold t; nlinarith [mul_nonneg hC.le (sq_nonneg B)]
     have pt : 0 < t := by linarith
@@ -292,12 +287,208 @@ lemma clock (u : ℝ → ℝ) (hc : Continuous u) (hu : ∀ x ≥ 0, 0 < u x)
     rw [h0] at hpos
     nlinarith [lt_of_mul_lt_mul_right h2 (hu _ hy.1.le).le]
 
+
+  have sur (B : ℝ) : ∃ t, T t = B := by
+    have hp : 0 < √(u 0) := Real.sqrt_pos.mpr (hu 0 le_rfl)
+    let z := min (B*√(u 0)) 0 - 1
+    have hz : z < 0 := by dsimp [z]; linarith [min_le_right (B*√(u 0)) (0:ℝ)]
+    obtain ⟨y, hy, he⟩ := exists_hasDerivAt_eq_slope T f hz
+      (fun v _ => (hd v).continuousAt.continuousWithinAt) (fun v _ => hd v)
+    unfold f at he
+    rw [max_eq_right hy.2.le,h0,div_eq_div_iff hp.ne' (by linarith : 0-z≠0)] at he
+    have lt : T z < B := by
+      apply lt_of_mul_lt_mul_right _ hp.le
+      dsimp [z] at *
+      nlinarith [min_le_left (B*√(u 0)) (0:ℝ)]
+    obtain ⟨w,hw,up⟩ := far B
+    obtain ⟨v,_,e⟩ := intermediate_value_Icc (hz.le.trans hw)
+      (f:=T) (fun x _ => (hd x).continuousAt.continuousWithinAt) (show B ∈ Icc (T z) (T w) from ⟨lt.le,up.le⟩)
+    exact ⟨v,e⟩
+  exact ⟨hm.orderIsoOfSurjective T sur,h0,fun t ht => by
+    change HasDerivAt T _ _
+    simpa [f,max_eq_left ht] using hd t⟩
+
 end OMA.S_mo_478233
 
-open OMA.S_mo_478233
+namespace OMA.S_mo_478233
+open Real Set
+noncomputable section
+variable {r S : ℝ → ℝ} {a b I E E' : ℝ}
+
+lemma existsAngle {u : ℝ → ℝ} {T : ℝ ≃o ℝ} (t : clockLaw u T) {s : ℝ} (h : 0≤s) :
+    0 ≤ T.symm s := T.le_iff_le.mp (by rw [t.1,T.apply_symm_apply];exact h)
+
+lemma realMotion (p : Profile r) (hs : ∀ t, HasDerivAt S (r t) t) (ha : 0<a)
+    (hb : a ≤ b) (hab : b < 2*a) (hI : 0<I)
+    (hu : ∀ t ≥ 0, 0 < speedSq r S a I E t) (T : ℝ ≃o ℝ)
+    (law : clockLaw (speedSq r S a I E) T) : motion r S a b I E T := by
+  let u := speedSq r S a I E
+  let θ := T.symm
+  let ω := fun t => √(u (θ t))
+  refine ⟨law,?_⟩
+  intro s h
+  let x := θ s
+  have hx : 0 ≤ x := existsAngle law h
+  have e : 0 < u x := hu x hx
+  have w : 0 < ω s := sqrt_pos.mpr e
+  obtain ⟨diff,tq,norm,dn⟩ := forces p hs ha hb hab hI (hu _ hx)
+  have d : HasDerivAt θ (ω s) s := by
+    have v := HasDerivAt.of_local_left_inverse (g:=θ) (f:=T) (a:=s) θ.continuous.continuousAt
+      (law.2 x hx) (one_div_ne_zero (sqrt_pos.mpr e).ne')
+      (Filter.Eventually.of_forall fun t => T.apply_symm_apply t)
+    simpa only [one_div,inv_inv] using v
+  have dx : HasDerivAt (fun t => S (θ t)) (r x * ω s) s := (hs x).comp s d
+  have da : HasDerivAt ω (deriv u x / 2) s := by
+    have v := ((diff.hasDerivAt.comp s d).sqrt e.ne')
+    have eq : deriv u x * ω s / (2*ω s) = deriv u x / 2 := by field_simp
+    exact eq ▸ v
+  have dV : HasDerivAt (fun t => r (θ t)*ω t) (a+reactionX r u a x) s := by
+    have v := ((p.2.1 x).hasDerivAt.comp s d).fun_mul da
+    suffices e' : deriv r x * ω s * ω s + r x * (deriv u x / 2) = a+reactionX r u a x by
+      rw [←e'];exact v
+    rw [mul_assoc,show ω s * ω s = u x from Real.mul_self_sqrt e.le]
+    unfold reactionX;ring
+  have dk : HasDerivAt (fun t => x-θ t) (-ω s) s := d.const_sub _
+  refine ⟨hx,w,d,dx,dV,?_,?_,?_,?_,?_,norm,dn⟩
+  · rw [show deriv ω s = _ from da.deriv]
+    exact tq
+  · simp [wheelX]
+  · simp [wheelY]
+  · have k := dx.fun_add (dk.sin.const_mul (r x))
+    have eq : r x*ω s + r x*(cos (x-θ s)* -ω s) = 0 := by simp [x]
+    rw [show (0:ℝ) = _ from eq.symm]
+    exact k
+  · have k := dk.cos.const_mul (-r x)
+    have eq : -r x * (-sin (x-θ s)* -ω s) = 0 := by simp [x]
+    rw [show (0:ℝ) = _ from eq.symm]
+    exact k
+end
+end OMA.S_mo_478233
+
+namespace OMA.S_mo_478233
+open Real Set
+noncomputable section
+variable {r S : ℝ → ℝ} {a I E E' : ℝ}
+
+lemma compareClock {f g df dg : ℝ → ℝ} (fz : f 0 = 0) (gz : g 0 = 0)
+    (F : ∀ x ≥ 0, HasDerivAt f (df x) x) (G : ∀ x ≥ 0, HasDerivAt g (dg x) x)
+    (le : ∀ x ≥ 0, df x ≤ dg x) (y : ℝ) (hy : 0≤y) : f y ≤ g y := by
+  have m : MonotoneOn (g-f) (Ici 0) := by
+    apply monotoneOn_of_hasDerivWithinAt_nonneg (convex_Ici _)
+      (fun x hx => ((G x hx).sub (F x hx)).continuousAt.continuousWithinAt)
+      (fun x hx => ((G x (interior_subset hx)).sub
+        (F x (interior_subset hx))).hasDerivWithinAt)
+    exact fun x hx => sub_nonneg.mpr (le x (interior_subset hx))
+  have t := m (mem_Ici.mpr (le_refl 0)) (mem_Ici.mpr hy) hy
+  simpa [fz,gz] using t
+
+lemma gapBound {u : ℝ → ℝ} {T : ℝ ≃o ℝ} (law : clockLaw u T)
+    (pos : ∀ t ≥ 0, 0 < u t) {C : ℝ} (hC : 0 < C)
+    (big : ∀ t ≥ 0, u t ≤ C*(1+t)) {x y : ℝ} (nx : 0≤x) (le : x ≤ y) :
+    y-x ≤ (T y - T x)*√(C*(1+y)) := by
+  rcases le.eq_or_lt with rfl|lt
+  · simp
+  obtain ⟨z,hz,e⟩ := exists_hasDerivAt_eq_slope T (fun t => 1/√(u t)) lt
+    (fun _ _ => T.continuous.continuousOn _ ‹_›)
+    (fun z hz => law.2 z (nx.trans hz.1.le))
+  have k := nx.trans hz.1.le
+  rw [div_eq_div_iff (sqrt_pos.mpr (pos z k)).ne' (sub_pos.mpr lt).ne',one_mul] at e
+  calc
+    _ = _ := e
+    _ ≤ _ := mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt
+      ((big _ k).trans (by nlinarith [hz.2]))) (sub_nonneg.mpr (T.monotone lt.le))
+
+lemma separation (p : Profile r) (hs : ∀ t, HasDerivAt S (r t) t) (s0 : S 0=0)
+    (ha : 0<a) (hI : 0<I) (hE : 0<E) (h : E ≤ E') {T V : ℝ ≃o ℝ}
+    (law : clockLaw (speedSq r S a I E) T) (law' : clockLaw (speedSq r S a I E') V)
+    (s : ℝ) (ns : 0 ≤ s) :
+    T.symm s ≤ V.symm s ∧ E*(V.symm s - T.symm s) ≤ (E'-E)*s*(1+(2*E'+3*a)*(1+s)) := by
+  let u := speedSq r S a I E
+  let v := speedSq r S a I E'
+  let C := 2*E'+3*a
+  have ep := hE.trans_le h
+  have cp : 0<C := by unfold C;positivity
+  have sb (t : ℝ) (ht : 0 ≤ t) : 0 ≤ S t ∧ S t ≤ 3/2 * t := by
+    have l := shiftBounds p hs ht
+    rw [s0,sub_zero,sub_zero] at l
+    exact ⟨ht.trans l.1,l.2⟩
+  have den (t : ℝ) : 1 ≤ I+r t^2 := by linarith [one_le_pow₀ (p.2.2 t).1 (n:=2)]
+  have u0 (t) (ht : 0 ≤ t) : 0 < u t := by
+    unfold u speedSq
+    have := (sb t ht).1
+    positivity
+  have uv (t) : u t ≤ v t := by
+    apply div_le_div_of_nonneg_right _ (by positivity : 0 ≤ I+r t^2)
+    linarith
+  have v0 (t) (ht : 0≤t) : 0 < v t := (u0 _ ht).trans_le (uv _)
+  have high (t) (ht : 0 ≤ t) : v t ≤ C*(1+t) := by
+    have b := sb t ht
+    unfold v speedSq C
+    exact (div_le_self (by have := b.1;positivity) (den t)).trans
+      (by nlinarith [mul_le_mul_of_nonneg_left b.2 ha.le, mul_nonneg ep.le ht])
+  let x := T.symm s
+  let y := V.symm s
+  have nx : 0≤x := existsAngle law ns
+  have ny : 0≤y := existsAngle law' ns
+  have tx : T x = s := T.apply_symm_apply s
+  have vy : V y = s := V.apply_symm_apply s
+  have xy : x ≤ y := by
+    apply V.le_iff_le.mp
+    rw [vy,←tx]
+    apply compareClock law'.1 law.1 law'.2 law.2 _ x nx
+    exact fun z hz => one_div_le_one_div_of_le (sqrt_pos.mpr (u0 z hz)) (sqrt_le_sqrt (uv z))
+  have bound (t) (ht : 0≤t) : E * (1/√(u t)) ≤ E' * (1/√(v t)) := by
+    have uz := u0 t ht
+    have vz := v0 t ht
+    rw [← mul_div_assoc,← mul_div_assoc,mul_one,mul_one,
+      div_le_div_iff₀ (sqrt_pos.mpr uz) (sqrt_pos.mpr vz)]
+    have a0 := mul_nonneg ha.le (sb t ht).1
+    have z : E^2 * v t ≤ E'^2 * u t := by
+      unfold u v speedSq
+      rw [← mul_div_assoc,← mul_div_assoc]
+      apply div_le_div_of_nonneg_right _ (by positivity)
+      have one := mul_nonneg (mul_pos hE ep).le (sub_nonneg.mpr h)
+      have two := mul_nonneg a0 (sub_nonneg.mpr (pow_le_pow_left₀ hE.le h 2))
+      linarith
+    apply le_of_sq_le_sq _ (by positivity)
+    rwa [mul_pow,mul_pow,sq_sqrt uz.le,sq_sqrt vz.le]
+  have lower := compareClock (f:=fun z => E*T z) (g:=fun z => E'*V z)
+    (df:=fun z => E*(1/√(u z))) (dg:=fun z => E'*(1/√(v z)))
+    (by simp [law.1]) (by simp [law'.1]) (fun z hz => (law.2 _ hz).const_mul E)
+    (fun z hz => (law'.2 _ hz).const_mul E') bound x nx
+  have cmp := compareClock law'.1 law.1 law'.2 law.2
+    (fun z hz => one_div_le_one_div_of_le (sqrt_pos.mpr (u0 z hz)) (sqrt_le_sqrt (uv z))) x nx
+  let R := √(C*(1+y))
+  have rp : 0 < R := by unfold R;positivity
+  have hR : R^2 = C*(1+y) := Real.sq_sqrt (by positivity)
+  have yup := gapBound law' v0 cp high le_rfl ny
+  rw [law'.1,vy,sub_zero,sub_zero] at yup
+  have rup : R ≤ 1+C*(1+s) := by
+    change y ≤ s*R at yup
+    by_contra! gt
+    nlinarith [mul_le_mul_of_nonneg_left yup cp.le,
+      mul_lt_mul_of_pos_right gt rp, mul_pos cp (show 0 < R-1 by nlinarith)]
+  rw [tx] at lower cmp
+  have dt : E*(V y - V x) ≤ (E'-E)*s := by
+    rw [vy]
+    nlinarith [mul_nonneg (sub_nonneg.mpr h) (sub_nonneg.mpr cmp)]
+  refine ⟨xy,?_⟩
+  calc
+    E*(y-x) ≤ E*((V y - V x)*R) := mul_le_mul_of_nonneg_left (gapBound law' v0 cp high nx xy) hE.le
+    _ = E*(V y - V x)*R := by ring
+    _ ≤ _ := mul_le_mul dt rup rp.le (mul_nonneg (sub_nonneg.mpr h) ns)
+end
+end OMA.S_mo_478233
+
+open OMA.S_mo_478233 Real
 
 theorem OMA.solution : type_of% @OMA.S_mo_478233.main := by
-  refine ⟨ell, ?_⟩
+  refine ⟨ell,?_,?_⟩
+  · intro t
+    have e := sin_sq_add_cos_sq t
+    simp only [ellipse,mul_pow,sq_sqrt (by positivity : 0 ≤ 2 / (1 + sin t ^ 2))]
+    field_simp
+    linarith
   intro r p
   obtain ⟨S, s0, hs⟩ := primitiveOf r p.2.1.continuous
   refine ⟨S, s0, hs, outside p hs, ?_⟩
@@ -314,8 +505,10 @@ theorem OMA.solution : type_of% @OMA.S_mo_478233.main := by
     unfold u speedSq
     have ht' := (sb t ht).1
     positivity
-  constructor
-  · exact fun t ht => ⟨hu t ht, forces p hs ha hb hab hI (hu t ht)⟩
+  suffices ex : ∃ T : ℝ ≃o ℝ, clockLaw u T by
+    obtain ⟨T,law⟩ := ex
+    exact ⟨T,realMotion p hs ha hb hab hI hu T law,
+      fun E' h T' law' => separation p hs s0 ha hI hE h law law'⟩
   · have cont : Continuous S := continuous_iff_continuousAt.mpr fun t => (hs t).continuousAt
     have hc : Continuous u := by
       exact (continuous_const.mul (continuous_const.add (continuous_const.mul cont))).div
