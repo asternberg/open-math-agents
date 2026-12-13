@@ -1,37 +1,67 @@
-import Mathlib
+import Mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point
+import Mathlib.AlgebraicGeometry.EllipticCurve.DivisionPolynomial.Degree
+import Mathlib.Analysis.Normed.Field.Krasner
+import Mathlib.FieldTheory.AlgebraicClosure
+import Mathlib.FieldTheory.IsAlgClosed.Basic
+import Mathlib.FieldTheory.Perfect
+import Mathlib.Dynamics.PeriodicPts.Lemmas
+import Mathlib.Tactic.LinearCombination
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
 
 /-!
-# A finite layer computing all ordinary cyclotomic p-primary torsion
+# Exact layers and a stopping test for p-primary points
 
-Source: https://mathoverflow.net/questions/321705 (kdt)
+Question by kdt, https://mathoverflow.net/questions/321705
 Credit: @asternberg
 
-Start at any finite layer with good ordinary reduction. Write q,e
-for its residue size and absolute ramification index. Put
-r = v_p(#Ẽ(𝔽_(q^e))). The entire requested group is obtained by taking
-p^(2r)-torsion rational over the layer of degree p^(2r) from here.
+Present a ℤₚ-tower by its nested finite fields Fₙ and a lift γ of a
+topological generator. On their union the fixed field of γ^(p^n) is Fₙ.
+The theorem uses just this property, so it applies to the cyclotomic
+tower without any constraint on the reduction of the elliptic curve.
 
-Indeed even in the full cyclotomic extension the residue degree divides
-e. A lift of the e-th residue Frobenius fixing all p-power roots of
-unity acts in the ordinary basis with diagonal α^(-e), α^e for the unit
-root α. Both diagonal entries minus one have valuation r. On E[p^n]
-normalize the fixed-point equations by these units to obtain the two
-rows below. No splitting hypothesis on the extension entry c is used.
-
-At each n let H be the points over the cyclotomic ℤ_p-extension, and
-s the action of a topological generator. Every orbit factors through
-some cyclic p-power quotient. The conclusion simultaneously bounds
-the order, exponent and field of definition, independently of n.
+For n ≥ 0 compute Dₙ = E(Fₙ)[pⁿ]. Each such finite computation recovers
+the full pⁿ-torsion of the tower, including its completion. Consecutive
+equal answers certify the entire group, even at 2. The description and
+the test are unconditional. Finiteness for potentially good reduction
+in the cyclotomic case is a separate theorem of Imai.
 -/
 
 namespace OMA.S_mo_321705
+noncomputable section
+open WeierstrassCurve
+open scoped Classical
 
-theorem main : ∀ (p : ℕ), p.Prime → ∀ (r n : ℕ) (c : ZMod (p^n))
-    (H : AddSubgroup (ZMod (p^n) × ZMod (p^n))) (s : H ≃+ H),
-    (∀ x : H, (p^r) • x.val.1 + c*x.val.2 = 0 ∧ (p^r) • x.val.2 = 0) →
-    (∀ x, ∃ m : ℕ, Function.IsPeriodicPt s (p^m) x) →
-    Nat.card H ∣ p^(2*r) ∧
-    ∀ x : H, (p^(2*r)) • x = 0 ∧ Function.IsPeriodicPt s (p^(2*r)) x := by
+variable {K Ω : Type} [Field K] [Field Ω] [Algebra K Ω]
+    (W : Affine K) (p : ℕ) (F : ℕ → IntermediateField K Ω)
+
+/-- Geometric points in affine coordinates together with the identity. -/
+def coordsIn (s : Set Ω) : (W.baseChange Ω).Point → Prop
+  | .zero => True
+  | .some x y _ => x ∈ s ∧ y ∈ s
+
+def atLayer (n : ℕ) : Set (W.baseChange Ω).Point :=
+  {P | coordsIn W (F n) P ∧ p^n • P = 0}
+
+def primary (s : Set Ω) : Set (W.baseChange Ω).Point :=
+  {P | coordsIn W s P ∧ ∃ n : ℕ, p^n • P = 0}
+
+def tower : Set Ω := ⋃ n, (F n : Set Ω)
+
+theorem main : ∀ (K Ω : Type) [NontriviallyNormedField K] [CompleteSpace K]
+    [IsUltrametricDist K] [CharZero K] [NormedField Ω] [NormedAlgebra K Ω]
+    [IsAlgClosed Ω] (W : Affine K) [W.IsElliptic] (p : ℕ), p.Prime →
+    ∀ F : ℕ → IntermediateField K Ω, Monotone F → (∀ n, FiniteDimensional K (F n)) →
+    ∀ γ : Ω ≃ₐ[K] Ω, (∀ x ∈ tower F, ∀ n : ℕ, (γ^(p^n)) x = x ↔ x ∈ F n) →
+    let D := atLayer W p F
+    let T := primary W p (closure (tower F))
+    T = primary W p (tower F) ∧
+    (∀ n : ℕ, (D n).Finite ∧ D n = {P ∈ T | p^n • P = 0}) ∧
+    T = ⋃ n, D n ∧
+    (∀ n : ℕ, D n = D (n+1) ↔ T = D n) ∧
+    (T.Finite ↔ ∃ n : ℕ, D n = D (n+1)) := by
   sorry
-
+end
 end OMA.S_mo_321705
